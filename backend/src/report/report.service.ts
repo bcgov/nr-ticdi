@@ -21,6 +21,7 @@ import {
 import { DocumentDataService } from 'src/document_data/document_data.service';
 import { DocumentDataLogService } from 'src/document_data_log/document_data_log.service';
 import { DocumentTypeService } from 'src/document_type/document_type.service';
+import { updateCrossReferences } from './cross-reference';
 
 dotenv.config();
 let hostname: string;
@@ -74,6 +75,45 @@ export class ReportService {
   }
 
   async generateReport(
+    dtid: number,
+    document_type_id: number,
+    idirUsername: string,
+    idirName: string,
+    variableJson: VariableJSON[],
+    provisionJson: ProvisionJSON[]
+  ) {
+    const file = await this.generateDocumentFile(
+      dtid,
+      document_type_id,
+      idirUsername,
+      idirName,
+      variableJson,
+      provisionJson
+    );
+    return this.updateCrossReferences(file, dtid, document_type_id);
+  }
+
+  /**
+   * Sets the displayed value of Word cross-references (e.g. the "(q)" in "subsection 4.1(q)") to match the
+   * final list numbering, so users don't have to run "Update Field" after provisions are added or removed.
+   * If anything goes wrong the original document is returned unchanged.
+   */
+  private async updateCrossReferences(file: any, dtid: number, document_type_id: number) {
+    if (!file) return file;
+    try {
+      const result = await updateCrossReferences(file);
+      result.warnings.forEach((warning) =>
+        console.log(`Cross-reference warning (dtid ${dtid}, document type ${document_type_id}): ${warning}`)
+      );
+      return result.buffer;
+    } catch (error) {
+      console.log(`Unable to update cross-references (dtid ${dtid}, document type ${document_type_id})`);
+      console.log(error);
+      return file;
+    }
+  }
+
+  private async generateDocumentFile(
     dtid: number,
     document_type_id: number,
     idirUsername: string,
@@ -692,9 +732,15 @@ export class ReportService {
 
       // make sure that the db_legal_description variable keeps line break formatting
       if (provision.free_text.toLowerCase().includes('db_legal_description}')) {
-        provision.free_text = provision.free_text.replace(/db_legal_description}/gi, 'DB_Legal_Description:convCRLF()}');
+        provision.free_text = provision.free_text.replace(
+          /db_legal_description}/gi,
+          'DB_Legal_Description:convCRLF()}'
+        );
       } else if (provision.free_text.toLowerCase().includes('db_legal_description:convcrlf()}')) {
-        provision.free_text = provision.free_text.replace(/db_legal_description:convcrlf\(\)}/gi, 'DB_Legal_Description:convCRLF()}');
+        provision.free_text = provision.free_text.replace(
+          /db_legal_description:convcrlf\(\)}/gi,
+          'DB_Legal_Description:convCRLF()}'
+        );
       }
 
       showProvisionSections[varName] = provision.free_text;

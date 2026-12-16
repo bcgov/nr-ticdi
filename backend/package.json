@@ -63,6 +63,7 @@
     "dotenv": "^17.2.4",
     "express-session": "^1.19.0",
     "joi": "^18.0.2",
+    "jszip": "^3.10.2",
     "jwks-rsa": "^3.2.2",
     "jwt-decode": "^4.0.0",
     "multer": "^2.0.2",

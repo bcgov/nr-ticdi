@@ -367,13 +367,20 @@ interface RefInstruction {
 }
 
 export function parseRefInstruction(instr: string): RefInstruction | undefined {
-  const m = instr.trim().match(/^(?:REF\s+)?(_?[A-Za-z][\w]*)((?:\s+\\.*)*)$/i);
-  if (!m || /^(PAGEREF|NOTEREF|MERGEFIELD|DOCVARIABLE|HYPERLINK|SEQ|TOC|PAGE)$/i.test(m[1])) return undefined;
-  if (!/^REF\b/i.test(instr.trim()) && !m[1].startsWith('_')) return undefined;
-  const switches = m[2] ?? '';
-  const mode = /\\w\b/.test(switches) ? 'w' : /\\r\b/.test(switches) ? 'r' : /\\n\b/.test(switches) ? 'n' : undefined;
+  // Split into tokens rather than using one regex, so malformed instructions can't cause catastrophic backtracking
+  const tokens = instr.trim().split(/\s+/);
+  if (tokens[0]?.toUpperCase() === 'REF') {
+    tokens.shift();
+  } else if (!tokens[0]?.startsWith('_')) {
+    // Word also accepts a bare bookmark name (e.g. "_Ref123 \r"); anything else is a different field type
+    return undefined;
+  }
+  const bookmark = tokens.shift();
+  if (!bookmark || !/^_?[A-Za-z]\w*$/.test(bookmark)) return undefined;
+  const switches = tokens.filter((t) => t.startsWith('\\')).map((t) => t.slice(1).toLowerCase());
+  const mode = switches.includes('w') ? 'w' : switches.includes('r') ? 'r' : switches.includes('n') ? 'n' : undefined;
   if (!mode) return undefined; // without a numbering switch, REF inserts the bookmark's text, which we leave alone
-  return { bookmark: m[1], mode, position: /\\p\b/.test(switches) };
+  return { bookmark, mode, position: switches.includes('p') };
 }
 
 interface FieldEdit {

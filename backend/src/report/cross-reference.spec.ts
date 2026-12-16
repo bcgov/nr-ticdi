@@ -51,10 +51,10 @@ async function buildDocx(body: string): Promise<Buffer> {
 
 async function bodyText(docx: Buffer): Promise<string[]> {
   const xml = await (await JSZip.loadAsync(docx)).file('word/document.xml').async('string');
+  // Join each paragraph's <w:t> text (field instructions live in <w:instrText>, so they're excluded)
   return xml
-    .replace(/<w:instrText[^>]*>[^<]*<\/w:instrText>/g, '')
     .split('</w:p>')
-    .map((p) => p.replace(/<[^>]+>/g, ''))
+    .map((p) => [...p.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)].map((m) => m[1]).join(''))
     .filter((p) => p.length);
 }
 
@@ -91,6 +91,18 @@ describe('parseRefInstruction', () => {
     expect(parseRefInstruction('PAGEREF _Ref1 \\h')).toBeUndefined();
     expect(parseRefInstruction('MERGEFIELD COMMENCEMENT_DATE')).toBeUndefined();
     expect(parseRefInstruction('DOCVARIABLE  CR_1.1  \\* MERGEFORMAT')).toBeUndefined();
+  });
+
+  it('accepts a bare bookmark name, as Word does', () => {
+    expect(parseRefInstruction('_Ref1 \\r')).toEqual({ bookmark: '_Ref1', mode: 'r', position: false });
+    expect(parseRefInstruction('Ref1 \\r')).toBeUndefined();
+  });
+
+  it('handles long malformed instructions quickly', () => {
+    const start = Date.now();
+    expect(parseRefInstruction('a ' + ' \\'.repeat(50000) + '!')).toBeUndefined();
+    expect(parseRefInstruction('REF _Ref1' + ' \\'.repeat(50000) + ' \\r')?.mode).toBe('r');
+    expect(Date.now() - start).toBeLessThan(1000);
   });
 });
 

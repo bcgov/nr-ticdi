@@ -12,6 +12,10 @@ jobs:
   validate:
     name: Validate PR
     if: (! github.event.pull_request.draft)
+    # The repo's default token is read-only; the validator needs write access to add deployment links to the PR
+    permissions:
+      contents: read
+      pull-requests: write
     uses: bcgov/quickstart-openshift-helpers/.github/workflows/.pr-validate.yml@v0.4.1
     with:
       markdown_links: |
